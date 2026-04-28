@@ -1,0 +1,157 @@
+
+1.MDT Implementation of Modified Scan Flop Model
+-----------------------------------------
+
+model SDFFQ_X4M_A9TR_C34_lp (Q, CK, D, SE, SI,FCM ) (
+ scan_definition (
+	type = mux_scan;
+	data_in = D;
+	scan_in = SI;
+	scan_enable = SE;
+	data_in = FCM;
+	 )	
+	input (D) (data_in)
+	input (SI) (scan_in)
+	input (SE) ()
+	input (FCM) ()
+	output (Q) (data_out)
+	input (CK) (posedge_clock)
+     	intern(NNO,NN1,QEN)   (
+     	 primitive = _inv I0 (Q,QEN);
+	 primitive = _mux I1 (NN1,SI,SE,NN0);
+	 primitive = _mux I4 (D,QEN,FCM,NN1);
+	 primitive = _dff I2 (,,CK,NN0,Q,);
+	 )
+)
+
+
+2. Scan Insertion Script (DFT Flow)
+--------------------------------------------
+read_verilog  /proj/anuwf_dftvol1/users/vrapolu/nandf_cntr_top/nandf_cntr.v.gz
+read_cell_library /proj/gf/arm/gf/cmos28hpp/sc9mc_base_rvt_c34/r4p0/fastscan/sc9mc_cmos28hpp_base_rvt_c34.mdt
+read_cell_library /proj/anuwf_dftvol1/common/DFT/WRAP_MDT/wrap_cell.mdt
+
+set_current_design  nandf_cntr_top
+dofile /nandf_cntr_top/SCAN_INSERT/dofiles/add_clocks.do
+
+set_scan_type mux_scan
+add_pin_constraints  scan_mode c1
+set_scan_enable scan_enable   -active high
+
+set_system_mode  analysis
+
+insert_test_logic  -scan on –max_length  100 
+
+write_design  -output_file   /nandf_cntr_top/SCAN_INSERT/export_data/scan_netlist.v    -replace 
+write_atpg_setup   /nandf_cntr_top/SCAN_INSERT/export_data/atpg_setup   -replace 
+
+
+3. ATPG Dofile Script
+-----------------------------------------
+
+set_context   patterns  -scan
+
+read_verilog  /proj/anuwf_dftvol1/users/vrapolu/nandf_cntr_top/nandf_cntr.v.gz
+read_cell_library /proj/gf/arm/gf/cmos28hpp/sc9mc_base_rvt_c34/r4p0/fastscan/sc9mc_cmos28hpp_base_rvt_c34.mdt
+read_cell_library /proj/anuwf_dftvol1/common/DFT/WRAP_MDT/wrap_cell.mdt
+
+set_current_design  nandf_cntr_top
+
+add_scan_groups  /nandf_cntr_top/SDF_SIMS/nandf.testproc
+
+dofile  /nandf_cntr_top/SDF_SIMS/scan_setup.dofile
+dofile  /nandf_cntr_top/SDF_SIMS/predrc.dofile
+
+read_sdc  /nandf_cntr_top/SDF_SIMS/nandf.sdc
+
+add_input_consraints FAST_CAP_MODE  -C1
+
+set_system_mode   analysis
+
+create_patterns  -auto
+
+
+4. At-Speed Capture Procedure (Fast Capture)
+----------------------------------------------------
+procedure capture fast_capture =
+timeplate gen_tp1;
+
+condition /atpg_clock_controller_fclk_i/ShiftReg/FF_reg[0] 1;
+condition /atpg_clock_controller_fclk_i/ShiftReg/FF_reg[1] 1;
+condition /atpg_clock_controller_fclk_i/ShiftReg/FF_reg[2] 0;
+condition /atpg_clock_controller_fclk_i/ShiftReg/FF_reg[3] 0;
+
+condition /atpg_clock_controller_hclk_i/ShiftReg/FF_reg[0] 1;
+condition /atpg_clock_controller_hclk_i/ShiftReg/FF_reg[1] 1;
+condition /atpg_clock_controller_hclk_i/ShiftReg/FF_reg[2] 0;
+condition /atpg_clock_controller_hclk_i/ShiftReg/FF_reg[3] 0;
+
+condition /atpg_clock_controller_pclk_i/ShiftReg/FF_reg[0] 1;
+condition /atpg_clock_controller_pclk_i/ShiftReg/FF_reg[1] 1;
+condition /atpg_clock_controller_pclk_i/ShiftReg/FF_reg[2] 0;
+condition /atpg_clock_controller_pclk_i/ShiftReg/FF_reg[3] 0;
+
+cycle =
+    force_pi ;
+    pulse clk_test ;
+
+    force  int_clk1 0;
+    force  int_clk2 0;
+    force  int_clk3 0;
+
+    force  int_clkg_1 0;
+    force  int_clkg_2 0;
+    force  int_clkg_3 0;
+
+    force  pclk_i 0 ;
+    force  hclk_i 0 ;
+    force  fclk_i 0;
+
+    force scan_enable 0;
+    force FAST_CAP_MODE 1 ;
+end;
+
+
+5. Capture Clock Pulsing Sequence
+----------------------------------------------------
+
+cycle =
+    force FAST_CAP_MODE 1 ;
+    pulse int_clk1;
+    pulse int_clk2;
+    pulse int_clk3;
+end;
+
+cycle =
+    force FAST_CAP_MODE 1 ;
+    pulse int_clk1;
+    pulse int_clk2;
+    pulse int_clk3;
+end;
+
+
+6. Final Measurement Cycle
+-------------------------------------------------------
+
+cycle =
+    force FAST_CAP_MODE 1 ;
+
+    force  clk_test 0;
+    force  int_clk1 0;
+    force  int_clk2 0;
+    force  int_clk3 0;
+
+    force  int_clkg_1 0;
+    force  int_clkg_2 0;
+    force  int_clkg_3 0;
+
+    force  pclk_i 0 ;
+    force  hclk_i 0 ;
+    force  fclk_i 0;
+
+    force scan_enable 0;
+
+    measure_po;
+end;
+
+end;
